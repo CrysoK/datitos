@@ -1,5 +1,6 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { cargarDesdeLocalStorage, guardarEnLocalStorage } from '../utils'
+import { trackEvent } from '../services/analytics'
 
 export const INSTALL_HINT_KEY = 'install_hint_dismissed'
 
@@ -63,6 +64,7 @@ export function useInstallPrompt(options?: { revealDelayMs?: number }) {
     installed.value = true
     canPrompt.value = false
     deferred = null
+    trackEvent('pwa_installed')
   }
 
   const dismiss = () => {
@@ -73,7 +75,8 @@ export function useInstallPrompt(options?: { revealDelayMs?: number }) {
   const install = async () => {
     if (!deferred) return
     await deferred.prompt()
-    await deferred.userChoice
+    const { outcome } = await deferred.userChoice
+    trackEvent('pwa_install_prompt', { outcome })
     canPrompt.value = false
     deferred = null
     dismiss()

@@ -12,6 +12,7 @@ import NotFound from './components/NotFound.vue'
 import InstallHint from './components/InstallHint.vue'
 import { usePacks } from './composables/usePacks'
 import { useOnlineStatus } from './composables/useOnlineStatus'
+import { trackEvent } from './services/analytics'
 import { _ } from './utils'
 import type { Pack } from './types'
 
@@ -21,6 +22,8 @@ const isNotFound = computed(() => route.name === 'NotFound');
 const showConfigModal = ref(false);
 const showPackModal = ref(false);
 const showContributorModal = ref(false);
+const cloningCommunityPack = ref(false);
+const configSnapshot = ref<{ usoDiario: number; diasUso: number; diaRenovacion: number } | null>(null);
 
 const contributorData = ref({
   country: '',
@@ -47,21 +50,63 @@ const {
   countryNames
 } = usePacks()
 
+const openConfigModal = () => {
+  configSnapshot.value = {
+    usoDiario: usoDiarioGlobal.value,
+    diasUso: diasUsoGlobal.value,
+    diaRenovacion: diaRenovacionGlobal.value
+  };
+  showConfigModal.value = true;
+};
+
+const closeConfigModal = () => {
+  showConfigModal.value = false;
+  if (configSnapshot.value) {
+    const changed: string[] = [];
+    if (Number.isFinite(usoDiarioGlobal.value) && usoDiarioGlobal.value !== configSnapshot.value.usoDiario) {
+      changed.push('uso_diario');
+    }
+    if (Number.isFinite(diasUsoGlobal.value) && diasUsoGlobal.value !== configSnapshot.value.diasUso) {
+      changed.push('dias_uso');
+    }
+    if (Number.isFinite(diaRenovacionGlobal.value) && diaRenovacionGlobal.value !== configSnapshot.value.diaRenovacion) {
+      changed.push('dia_renovacion');
+    }
+    if (changed.length > 0) {
+      trackEvent('config_updated', {
+        uso_diario_mb: usoDiarioGlobal.value,
+        dias_uso: diasUsoGlobal.value,
+        dia_renovacion: diaRenovacionGlobal.value,
+        changed_fields: changed.join(',')
+      });
+    }
+    configSnapshot.value = null;
+  }
+};
+
 const openContributorModal = (data: any) => {
   contributorData.value = data;
   showContributorModal.value = true;
+  trackEvent('contributor_modal_opened', {
+    mode: data.path ? 'update' : 'new_list',
+    country: data.country || undefined,
+    company: data.company || undefined
+  });
 };
 
 const openPackModal = (pack?: Pack, initialData?: Partial<Pack>) => {
   if (pack && (pack as any).isCommunity) {
     // Si viene de la comunidad, es un clon (Nuevo Pack)
+    cloningCommunityPack.value = true;
     resetEditingPack();
     const { id, ...rest } = pack;
     editingPack.value = { ...editingPack.value, ...rest };
   } else if (pack) {
     // Editando uno local ya existente
+    cloningCommunityPack.value = false;
     setEditingPack(pack);
   } else {
+    cloningCommunityPack.value = false;
     resetEditingPack();
     if (initialData) {
       editingPack.value = { 
@@ -75,7 +120,26 @@ const openPackModal = (pack?: Pack, initialData?: Partial<Pack>) => {
 };
 
 const handleSavePack = (pack: Pack) => {
+  const action = pack.id ? 'edit' : (cloningCommunityPack.value ? 'clone' : 'create');
   savePack(pack);
+  cloningCommunityPack.value = false;
+  showPackModal.value = false;
+  trackEvent('custom_pack_saved', {
+    action,
+    country: pack.country,
+    company: pack.company || 'unspecified',
+    has_group: Boolean(pack.group)
+  });
+};
+
+const handleDeletePack = (id: Pack['id']) => {
+  deletePack(id);
+  trackEvent('custom_pack_deleted');
+};
+
+const cancelPackModal = () => {
+  cloningCommunityPack.value = false;
+  resetEditingPack();
   showPackModal.value = false;
 };
 
@@ -93,7 +157,7 @@ const { isOnline } = useOnlineStatus()
         <h2>Conocé qué <i>pack</i> te conviene más</h2>
       </div>
       <div class="header-actions">
-        <button class="config-trigger" @click="showConfigModal = true">
+        <button class="config-trigger" @click="openConfigModal">
           <Settings2 :size="18" />
           <span>Configurar uso</span>
         </button>
@@ -119,7 +183,7 @@ const { isOnline } = useOnlineStatus()
         :dias-uso="diasUsoGlobal"
         :dias-restantes="diasHastaRenovacion"
         @editar="openPackModal" 
-        @eliminar="deletePack"
+        @eliminar="handleDeletePack"
         @modificar-pack="openPackModal"
         @nuevo-pack="data => openPackModal(undefined, data)"
         @contribuir-pack="openContributorModal"
@@ -133,7 +197,7 @@ const { isOnline } = useOnlineStatus()
         :dias-uso="diasUsoGlobal"
         :dia-renovacion="diaRenovacionGlobal"
         :dias-restantes="diasHastaRenovacion"
-        @close="showConfigModal = false"
+        @close="closeConfigModal"
         @update:uso-diario="v => usoDiarioGlobal = v"
         @update:dias-uso="v => diasUsoGlobal = v"
         @update:dia-renovacion="v => diaRenovacionGlobal = v"
@@ -156,12 +220,12 @@ const { isOnline } = useOnlineStatus()
               :editing="!!editingPack.id"
               :countries="countryNames"
               @submit="handleSavePack" 
-              @reset="() => { resetEditingPack(); showPackModal = false }"
+              @reset="cancelPackModal"
             />
           </div>
 
           <footer class="modal-footer">
-            <button type="button" @click="() => { resetEditingPack(); showPackModal = false }" class="secondary-btn">
+            <button type="button" @click="cancelPackModal" class="secondary-btn">
               Cancelar
             </button>
             <button type="submit" form="pack-form-element" class="primary-btn">

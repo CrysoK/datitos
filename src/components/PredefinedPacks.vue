@@ -32,7 +32,7 @@
     <div v-show="showFilters" class="filters-container">
       <div class="filter-group">
         <label>Origen:</label>
-        <select v-model="filters.source">
+        <select v-model="filters.source" @change="trackFilterChange('source')">
           <option value="all">Todos</option>
           <option value="community">Comunidad</option>
           <option value="local">Propios</option>
@@ -40,20 +40,20 @@
       </div>
       <div class="filter-group">
         <label>País:</label>
-        <select v-model="filters.country">
+        <select v-model="filters.country" @change="trackFilterChange('country')">
           <option v-for="c in countries" :key="c" :value="c">{{ _(c) }}</option>
         </select>
       </div>
       <div class="filter-group">
         <label>Compañía:</label>
-        <select v-model="filters.company">
+        <select v-model="filters.company" @change="trackFilterChange('company')">
           <option :value="null">Todas</option>
           <option v-for="c in companies" :key="c" :value="c">{{ c }}</option>
         </select>
       </div>
       <div class="filter-group">
         <label>Lista:</label>
-        <select v-model="filters.offer">
+        <select v-model="filters.offer" @change="trackFilterChange('offer')">
           <option :value="null">Todas</option>
           <option v-for="o in availableOffers" :key="o.value" :value="o.value">{{ o.label }}</option>
         </select>
@@ -156,6 +156,7 @@ import { Pencil, Trash2, Copy, AlertTriangle, MessageSquare, Zap, RefreshCw, Plu
 import type { Pack } from '../types'
 import { calcularCosto, _, detectUserCountry, fetchUserCountry, guardarEnLocalStorage, cargarDesdeLocalStorage, isValidCountryCode } from '../utils'
 import { useOnlineStatus } from '../composables/useOnlineStatus'
+import { trackEvent } from '../services/analytics'
 
 const props = defineProps({
   predefinedPacks: {
@@ -303,7 +304,21 @@ const sortedPacks = computed(() => {
   })
 })
 
+const trackFilterChange = (filterType: 'source' | 'country' | 'company' | 'offer') => {
+  const raw = filters.value[filterType]
+  trackEvent('filter_changed', {
+    filter_type: filterType,
+    value: raw ? String(raw) : 'all',
+    country: filters.value.country,
+    ...(filterType === 'offer' ? { company: filters.value.company || 'all' } : {})
+  })
+}
+
 const reportarError = () => {
+  trackEvent('report_error_clicked', {
+    country: filters.value.country,
+    company: filters.value.company || 'all'
+  })
   window.open('https://github.com/CrysoK/datitos-packs/issues/new', '_blank')
 }
 

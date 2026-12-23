@@ -73,6 +73,7 @@ describe('useInstallPrompt', () => {
     resetInstallPromptCapture()
     vi.unstubAllGlobals()
     localStorage.clear()
+    delete window.gtag
   })
 
   it('recupera beforeinstallprompt si el evento llegó antes de montar', async () => {
@@ -115,6 +116,36 @@ describe('useInstallPrompt', () => {
     await wrapper.vm.$nextTick()
 
     expect(wrapper.vm.visible).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('registra pwa_installed cuando se dispara appinstalled', () => {
+    const gtag = vi.fn()
+    window.gtag = gtag
+    const wrapper = mount(Host)
+
+    window.dispatchEvent(new Event('appinstalled'))
+
+    expect(gtag).toHaveBeenCalledWith('event', 'pwa_installed')
+    wrapper.unmount()
+  })
+
+  it('registra pwa_install_prompt con outcome al instalar', async () => {
+    const gtag = vi.fn()
+    window.gtag = gtag
+    const wrapper = mount(Host)
+
+    const event = Object.assign(new Event('beforeinstallprompt'), {
+      prompt: vi.fn().mockResolvedValue(undefined),
+      userChoice: Promise.resolve({ outcome: 'accepted' as const })
+    })
+    event.preventDefault = vi.fn()
+    window.dispatchEvent(event)
+    await wrapper.vm.$nextTick()
+
+    await wrapper.vm.install()
+
+    expect(gtag).toHaveBeenCalledWith('event', 'pwa_install_prompt', { outcome: 'accepted' })
     wrapper.unmount()
   })
 })

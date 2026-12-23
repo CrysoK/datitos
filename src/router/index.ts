@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory } from "vue-router";
 import App from "../App.vue";
+import { trackPageView } from "../services/analytics";
 
 const routes = [
   {
@@ -19,12 +20,7 @@ const router = createRouter({
 })
 
 router.afterEach((to) => {
-  const gaId = import.meta.env.VITE_GA_ID
-  if (gaId && typeof window.gtag === 'function') {
-    window.gtag('config', gaId, {
-      page_path: to.fullPath,
-    })
-  }
+  trackPageView(to.fullPath)
 })
 
 export default router

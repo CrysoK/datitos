@@ -13,6 +13,7 @@ import {
 import type { Pack } from '../types';
 import { _, getGithubIssueUrl, ALL_COUNTRY_CODES, getCountryDisplayName } from '../utils';
 import { SUPPORTED_SCHEMA_VERSION } from '../services/packService';
+import { trackEvent } from '../services/analytics';
 
 const props = defineProps<{
   show: boolean;
@@ -124,6 +125,11 @@ const copyJson = async () => {
     await navigator.clipboard.writeText(generatedJson.value);
     copied.value = true;
     setTimeout(() => copied.value = false, 2000);
+    trackEvent('contributor_json_copied', {
+      mode: isCreating.value ? 'new_list' : 'update',
+      country: effectiveCountry.value,
+      company: effectiveCompany.value
+    });
   } catch (err) {
     error.value = 'No se pudo copiar al portapapeles';
   }
@@ -136,6 +142,12 @@ const openGithub = () => {
       : 'Agregá al menos un pack con MB y precio válidos.';
     return;
   }
+  trackEvent('contributor_github_clicked', {
+    mode: isCreating.value ? 'new_list' : 'update',
+    country: effectiveCountry.value,
+    company: effectiveCompany.value,
+    pack_count: localPacks.value.length
+  });
   const url = getGithubIssueUrl(
     effectiveCountry.value, effectiveCompany.value, effectiveListName.value,
     generatedJson.value, props.path
